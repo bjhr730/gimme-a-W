@@ -3,7 +3,9 @@
 Yards: ridge on log1p(yards) with rolling usage, share of team volume, what the
 opponent's defence has allowed, and the game script from the market (team spread,
 total). The middle-half range comes from the empirical residual quantiles in log
-space, so busy players get wider ranges in yards than fringe players.
+space, so busy players get wider ranges in yards than fringe players. Each yards
+market also quotes a ladder of over/under lines, priced off the same residuals,
+so the markets are events you can grade and stack rather than only projections.
 
 Anytime TD: logistic on rolling touchdown rate, share of team touches, opponent
 touchdowns allowed, and the team's implied points from the market.
@@ -32,6 +34,16 @@ CATEGORIES = {
 # space. Passing is roughly symmetric around a large mean: fit raw yards.
 LOG_SPACE = {"passing": False, "rushing": True, "receiving": True}
 MIN_GAMES = 3
+# Lines to quote per yards market. A projection alone cannot be a parlay leg --
+# "about 62 receiving yards" is not an event -- so each market is also priced at
+# a ladder of lines, the way the soccer count markets are. The ladders start low
+# because the parlay wants calls above 60%, and a line at the projection is a
+# coin flip by construction.
+LINES = {
+    "passing": [149.5, 174.5, 199.5, 224.5, 249.5],
+    "rushing": [19.5, 29.5, 39.5, 49.5, 64.5],
+    "receiving": [19.5, 29.5, 39.5, 49.5, 64.5],
+}
 
 
 def to_model_space(cat: str, yards: np.ndarray) -> np.ndarray:
@@ -95,13 +107,30 @@ def td_features(
 class PropsModel:
     yards: dict[str, Ridge]
     residual_q: dict[str, tuple[float, float]]  # (q25, q75) of log-space residuals
+    residuals: dict[str, np.ndarray]  # every training residual, for pricing lines
     td: Logistic | None
     train_size: dict[str, int] = field(default_factory=dict)
+
+
+def prob_over(cat: str, z: float, residuals: np.ndarray, line: float) -> float:
+    """P(yards > line) straight off the empirical residual distribution.
+
+    The share of training residuals that would have carried this prediction past
+    the line. No distributional assumption -- the residuals are already fitted in
+    whichever space makes them behave, and reading them directly keeps the skew
+    that a normal would flatten. Clipped off 0 and 1, since a sample of a few
+    hundred cannot tell 0.1% from 0.
+    """
+    if residuals.size == 0:
+        return 0.5
+    threshold = float(to_model_space(cat, np.array([line]))[0]) - z
+    return min(max(float(np.mean(residuals > threshold)), 0.001), 0.999)
 
 
 def train(rows: list[PlayerRow]) -> PropsModel | None:
     yards: dict[str, Ridge] = {}
     residual_q: dict[str, tuple[float, float]] = {}
+    residuals: dict[str, np.ndarray] = {}
     sizes: dict[str, int] = {}
     for cat, (volume_key, yards_key) in CATEGORIES.items():
         sample = [
@@ -125,6 +154,7 @@ def train(rows: list[PlayerRow]) -> PropsModel | None:
         resid = y - model.predict(x)
         yards[cat] = model
         residual_q[cat] = (float(np.quantile(resid, 0.25)), float(np.quantile(resid, 0.75)))
+        residuals[cat] = np.asarray(resid, dtype=float)
         sizes[cat] = len(sample)
     td_rows = [r for r in rows if r.player.games >= MIN_GAMES and r.player.mean("touches") >= 1.0]
     td_model = None
@@ -137,7 +167,13 @@ def train(rows: list[PlayerRow]) -> PropsModel | None:
         sizes["td"] = len(td_rows)
     if not yards and td_model is None:
         return None
-    return PropsModel(yards=yards, residual_q=residual_q, td=td_model, train_size=sizes)
+    return PropsModel(
+        yards=yards,
+        residual_q=residual_q,
+        residuals=residuals,
+        td=td_model,
+        train_size=sizes,
+    )
 
 
 @dataclass
@@ -152,6 +188,7 @@ class PlayerProp:
     p25: float | None = None
     p75: float | None = None
     probability: float | None = None
+    lines: dict[str, float] = field(default_factory=dict)  # "over 39.5" -> probability
     explanation: dict[str, Any] = field(default_factory=dict)
 
 
@@ -201,6 +238,12 @@ def predict_player(
                 mean=round(float(mean), 1),
                 p25=round(float(lo), 1),
                 p75=round(float(hi), 1),
+                lines={
+                    f"over {line}": round(
+                        prob_over(cat, z, model.residuals.get(cat, np.empty(0)), line), 4
+                    )
+                    for line in LINES[cat]
+                },
                 explanation={
                     **base_expl,
                     "avg_yards_last_games": round(player.mean(yards_key), 1),

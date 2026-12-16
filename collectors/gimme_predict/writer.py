@@ -218,6 +218,22 @@ class PredictionWriter:
                         quantiles={"p25": p.p25, "p75": p.p75},
                         explanation=p.explanation,
                     )
+                    # The bare projection stays, as the row the player page
+                    # reads. These are the same market priced as events, which
+                    # is what a parlay leg has to be.
+                    for selection, prob in p.lines.items():
+                        self._subject_prediction(
+                            cur,
+                            run_id,
+                            p.game_id,
+                            p.market,
+                            "player",
+                            p.player_id,
+                            selection,
+                            probability=prob,
+                            mean=p.mean,
+                            line=float(selection.split()[-1]),
+                        )
             for t in props.team_counts:
                 subject_type = "team" if t.team_id is not None else "game"
                 subject_id = t.team_id if t.team_id is not None else t.game_id

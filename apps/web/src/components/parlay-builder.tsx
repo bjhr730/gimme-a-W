@@ -51,6 +51,10 @@ export function describeLeg(leg: ParlayLeg): string {
       return `${player} to assist`;
     case "anytime_td":
       return `${player} to score a touchdown`;
+    case "passing_yards":
+    case "rushing_yards":
+    case "receiving_yards":
+      return `${player} ${overUnder} ${number} ${leg.market.split("_")[0]} yards`;
     case "player_shots_on_target":
       return `${player} ${leg.selection === "over 1.5" ? "2+" : "1+"} shots on target`;
     default:

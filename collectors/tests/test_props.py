@@ -167,3 +167,62 @@ def test_football_props_walk_and_predict():
     assert td.probability is not None and 0 < td.probability < 1
     rush = next(p for p in rb_preds if p.market == "rushing_yards")
     assert rush.mean is not None and 60 < rush.mean < 150
+
+
+def test_yards_markets_quote_priced_lines():
+    """A projection is not an event; the ladder of lines is what a parlay can use."""
+    rows, games = _football_history()
+    history, players, teams, allowed = walk_football(rows, games)
+    model = football_players.train(history)
+    assert model is not None
+    upcoming = _game(999, 4, 1, 200)
+    upcoming.status = "scheduled"
+    preds = football_players.predict_player(
+        model,
+        game=upcoming,
+        home=True,
+        player_id=42,
+        team_id=4,
+        name="P42",
+        position="RB",
+        player=players[42],
+        team=teams[4],
+        allowed=allowed[1],
+    )
+    rush = next(p for p in preds if p.market == "rushing_yards")
+    lines = [float(sel.split()[-1]) for sel in rush.lines]
+    assert lines == sorted(football_players.LINES["rushing"])
+    probs = [rush.lines[f"over {line}"] for line in lines]
+    assert all(0.0 < pr < 1.0 for pr in probs)
+    # a higher bar is never likelier to be cleared
+    assert probs == sorted(probs, reverse=True)
+    # the ladder sits under this back's projection, so its lowest bar is the
+    # likely one -- which is the point, since the parlay wants calls above 60%
+    assert rush.mean is not None and rush.mean > max(lines)
+    assert rush.lines[f"over {min(lines)}"] > 0.5
+    # and it discriminates rather than pinning everything at one value
+    assert probs[0] - probs[-1] > 0.05
+
+
+def test_anytime_td_quotes_no_lines():
+    """It is already an event, so there is no ladder to price."""
+    rows, games = _football_history()
+    history, players, teams, allowed = walk_football(rows, games)
+    model = football_players.train(history)
+    assert model is not None
+    upcoming = _game(999, 4, 1, 200)
+    upcoming.status = "scheduled"
+    preds = football_players.predict_player(
+        model,
+        game=upcoming,
+        home=True,
+        player_id=42,
+        team_id=4,
+        name="P42",
+        position="RB",
+        player=players[42],
+        team=teams[4],
+        allowed=allowed[1],
+    )
+    td = next(p for p in preds if p.market == "anytime_td")
+    assert td.lines == {}
