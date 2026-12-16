@@ -81,9 +81,12 @@ export function ParlayBuilder({
   day: string;
   league?: string;
 }) {
-  // The page does not render this below MIN_LEGS, so max is always at least six
-  // and the slider's two ends can never cross.
-  const max = Math.max(MIN_LEGS, Math.min(MAX_LEGS, legs.length));
+  const max = Math.min(MAX_LEGS, legs.length);
+  // Six is where the slider stops, unless the ticket is shorter than six -- a
+  // league with three games has a three-leg ticket and nothing to trim, so the
+  // floor drops to meet it rather than the two ends crossing.
+  const floor = Math.min(MIN_LEGS, max);
+  const adjustable = max > floor;
   // Opens on the whole ticket. The legs arrive in probability order, so the
   // slider only ever trims from the bottom -- dialling it down to six leaves the
   // six likeliest calls, not the first six the query happened to return.
@@ -147,40 +150,42 @@ export function ParlayBuilder({
 
       {open && (
         <div id={panelId} className="border-t border-line">
-          <div className="px-4 py-3">
-            <label className="block">
-              <span className="label text-[11px] text-muted">
-                Legs: {MIN_LEGS} to {max}
-              </span>
-              <input
-                type="range"
-                min={MIN_LEGS}
-                max={max}
-                value={count}
-                onChange={(e) => setCount(Number(e.target.value))}
-                className="mt-1 w-full accent-[var(--color-pitch,#1f7a4d)]"
-                aria-label={`Number of legs, ${count}`}
-              />
-            </label>
-            <div className="mt-2 flex flex-wrap gap-1">
-              {STOPS.filter((n) => n <= max).map((n) => (
-                <button
-                  key={n}
-                  type="button"
-                  onClick={() => setCount(n)}
-                  className={`label rounded border px-2 py-1 text-[11px] ${
-                    n === count
-                      ? "border-pitch bg-pitch-soft text-pitch"
-                      : "border-line-strong text-ink-2 hover:border-pitch hover:text-pitch"
-                  }`}
-                >
-                  {n}
-                </button>
-              ))}
+          {adjustable && (
+            <div className="px-4 py-3">
+              <label className="block">
+                <span className="label text-[11px] text-muted">
+                  Legs: {floor} to {max}
+                </span>
+                <input
+                  type="range"
+                  min={floor}
+                  max={max}
+                  value={count}
+                  onChange={(e) => setCount(Number(e.target.value))}
+                  className="mt-1 w-full accent-[var(--color-pitch,#1f7a4d)]"
+                  aria-label={`Number of legs, ${count}`}
+                />
+              </label>
+              <div className="mt-2 flex flex-wrap gap-1">
+                {STOPS.filter((n) => n >= floor && n <= max).map((n) => (
+                  <button
+                    key={n}
+                    type="button"
+                    onClick={() => setCount(n)}
+                    className={`label rounded border px-2 py-1 text-[11px] ${
+                      n === count
+                        ? "border-pitch bg-pitch-soft text-pitch"
+                        : "border-line-strong text-ink-2 hover:border-pitch hover:text-pitch"
+                    }`}
+                  >
+                    {n}
+                  </button>
+                ))}
+              </div>
             </div>
-          </div>
+          )}
 
-          <ol className="divide-y divide-line border-t border-line">
+          <ol className="divide-y divide-line">
             {chosen.map((leg, i) => (
               <li key={`${leg.gameId}-${leg.market}-${leg.selection}`} className="px-3 py-2">
                 <div className="flex items-baseline gap-2">
@@ -306,13 +311,15 @@ export function ParlayWeek({ days }: { days: ParlayWeekDay[] }) {
 export function ParlayNotes() {
   return (
     <p className="mt-6 max-w-[70ch] border-t border-line pt-3 text-xs text-muted">
-      Between {MIN_LEGS} and {MAX_LEGS} legs, ranked by nothing but how likely each one is,
-      so trimming the slider always leaves the likeliest calls. One leg per game, because
+      Up to {MAX_LEGS} legs, ranked by nothing but how likely each one is, so trimming the
+      slider always leaves the likeliest calls; it stops at {MIN_LEGS}, or at the whole
+      ticket when that is shorter. One leg per game, because
       two calls on the same match rise and fall together and multiplying them would flatter
-      the parlay — which is also why a league that cannot field {MIN_LEGS} games on a day
-      is left off it. At most three legs from any one market where there are markets to
-      spare, since legs sharing a market ride one model; a league that prices only two
-      markets uses more of them rather than going without a ticket. Calls under 60% are
+      the parlay — which is also what sets a ticket's length, so a league with four games
+      worth calling has a four-leg ticket and nothing to trim. At most three legs from any
+      one market where there are markets to spare, since legs sharing a market ride one
+      model; a league that prices only two markets uses more of them rather than coming up
+      short. Calls under 60% are
       left out as too close to a coin flip, and ones above 95% because they add nothing and
       no book prices them. Two caveats on the headline number: legs still share models
       across markets, so if one runs hot they miss together and the true chance is below

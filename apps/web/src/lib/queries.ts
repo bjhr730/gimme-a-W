@@ -510,10 +510,14 @@ const PARLAY_FLOOR = 0.6;
 // The ticket stops here however long the slate is. Twenty legs at these prices
 // already lands about once in a thousand tickets; more is theatre.
 export const PARLAY_MAX_LEGS = 20;
-// ...and a ticket shorter than this is not worth calling a parlay, so a day that
-// cannot fill six legs is skipped rather than shown half-empty. One leg per game
-// means this is a floor on the slate as much as on the ticket.
+// The length a ticket aims for: the cap widens until it gets here, and the
+// slider will not trim below it.
 export const PARLAY_MIN_LEGS = 6;
+// ...but a league that cannot reach six still gets its ticket, because a league
+// with games on a day should be on that day. Two is where it stops: one leg is a
+// pick, not a parlay. One leg per game means this is a floor on the slate as
+// much as on the ticket.
+export const PARLAY_FLOOR_LEGS = 2;
 // How far forward the page looks. A league plays weekly, so its ticket has to be
 // allowed to sit a matchday away; a week covers every league's next one. Exported
 // because the page lists the whole window, empty days included -- a quiet
@@ -577,10 +581,10 @@ function capByMarket<T extends { gameId: number; market: string }>(
  * touchdown, since the yardage markets sit outside the probability band, so a
  * hard three apiece caps it at five and the league gets no ticket at all.
  *
- * So the cap relaxes a step at a time until the ticket reaches the floor, and
- * stops the moment it does. A league with six markets never relaxes and keeps
- * the variety; a league with two uses everything it has rather than going
- * without. Either way the ticket draws on every market the league offers.
+ * So the cap relaxes a step at a time until the ticket reaches six, and stops
+ * the moment it does. A league with six markets never relaxes and keeps the
+ * variety; a league with two uses everything it has rather than coming up short.
+ * Either way the ticket draws on every market the league offers.
  */
 function selectLegs<T extends { gameId: number; market: string }>(
   candidates: T[],
@@ -708,14 +712,14 @@ export async function parlayBoard(
   const tickets: ParlayTicket[] = [];
   for (const b of perLeague.values()) {
     const legs = selectLegs(b.cands, PARLAY_MAX_LEGS);
-    if (legs.length >= PARLAY_MIN_LEGS) {
+    if (legs.length >= PARLAY_FLOOR_LEGS) {
       tickets.push({ day: b.day, slug: b.slug, league: b.name, legs });
     }
   }
 
   for (const [day, cands] of perDay) {
     const legs = selectLegs(cands, PARLAY_MAX_LEGS);
-    if (legs.length >= PARLAY_MIN_LEGS) {
+    if (legs.length >= PARLAY_FLOOR_LEGS) {
       tickets.push({ day, slug: null, league: null, legs });
     }
   }

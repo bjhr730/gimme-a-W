@@ -2,7 +2,7 @@ import Link from "next/link";
 import { PageTitle } from "@/components/page-title";
 import { ParlayBuilder, ParlayNotes, ParlayWeek } from "@/components/parlay-builder";
 import {
-  PARLAY_MIN_LEGS,
+  PARLAY_FLOOR_LEGS,
   PARLAY_WINDOW_DAYS,
   parlayBoard,
   type ParlayTicket,
@@ -86,9 +86,9 @@ export default async function ParlayPage({
 
       {tickets.length === 0 ? (
         <p className="max-w-[70ch] text-ink-2">
-          No parlay this week. A ticket needs {PARLAY_MIN_LEGS} legs, and no day in the next
-          week has a league with that many calls worth making — which is what a break in the
-          fixture list looks like. Try the{" "}
+          No parlay this week. A ticket needs {PARLAY_FLOOR_LEGS} calls worth making in one
+          league on one day, and no day in the next week has them — which is what a break in
+          the fixture list looks like. Try the{" "}
           <Link href="/" className="text-pitch">
             day&apos;s games
           </Link>{" "}
