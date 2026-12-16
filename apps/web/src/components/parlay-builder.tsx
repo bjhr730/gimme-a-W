@@ -72,7 +72,15 @@ function americanFromProbability(p: number): string {
   return `${american > 0 ? "+" : ""}${Math.round(american)}`;
 }
 
-export function ParlayBuilder({ legs, day }: { legs: ParlayLeg[]; day: string }) {
+export function ParlayBuilder({
+  legs,
+  day,
+  league,
+}: {
+  legs: ParlayLeg[];
+  day: string;
+  league?: string;
+}) {
   // The page does not render this below MIN_LEGS, so max is always at least six
   // and the slider's two ends can never cross.
   const max = Math.max(MIN_LEGS, Math.min(MAX_LEGS, legs.length));
@@ -95,7 +103,9 @@ export function ParlayBuilder({ legs, day }: { legs: ParlayLeg[]; day: string })
       <section className="rounded-md border-2 border-pitch/60 bg-surface">
         <div className="grid gap-3 border-b border-line p-4 sm:grid-cols-[1fr_auto] sm:items-end">
           <div>
-            <p className="label text-[11px] text-muted">{dayLabel}</p>
+            <p className="label text-[11px] text-muted">
+              {league ? `${league} · ${dayLabel}` : dayLabel}
+            </p>
             <p className="display text-3xl font-extrabold leading-none">
               {count} legs
             </p>

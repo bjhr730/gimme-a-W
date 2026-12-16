@@ -514,6 +514,11 @@ export const PARLAY_MAX_LEGS = 20;
 // cannot fill six legs is skipped rather than shown half-empty. One leg per game
 // means this is a floor on the slate as much as on the ticket.
 export const PARLAY_MIN_LEGS = 6;
+// How far forward to look for a day that can fill a ticket. The whole slate
+// draws on ten competitions, so it rarely needs more than a few days; one league
+// plays weekly, so its own ticket has to be allowed to sit a matchday away.
+const PARLAY_LOOKAHEAD_DAYS = 4;
+const PARLAY_LEAGUE_LOOKAHEAD_DAYS = 8;
 // No market may supply more than this many legs. Ranking on likelihood alone put
 // team shots on target in 66 of 69 soccer legs -- every other market was priced,
 // eligible and never chosen -- and legs that share a market share a model, so a
@@ -532,8 +537,11 @@ const CANDIDATES_PER_GAME = 5;
  * the N likeliest legs the limits allow -- which is what lets the page's slider
  * trim from the bottom.
  */
-function capByMarket(candidates: ParlayLeg[], limit: number): ParlayLeg[] {
-  const chosen: ParlayLeg[] = [];
+function capByMarket<T extends { gameId: number; market: string }>(
+  candidates: T[],
+  limit: number,
+): T[] {
+  const chosen: T[] = [];
   const usedGames = new Set<number>();
   const perMarket = new Map<string, number>();
   for (const leg of candidates) {
@@ -567,7 +575,12 @@ function capByMarket(candidates: ParlayLeg[], limit: number): ParlayLeg[] {
  * a game whose strongest call is a coin flip drops out entirely instead of
  * contributing something worse.
  */
-export async function parlayLegs(day: string, limit = PARLAY_MAX_LEGS): Promise<ParlayLeg[]> {
+export async function parlayLegs(
+  day: string,
+  limit = PARLAY_MAX_LEGS,
+  competitionSlug?: string,
+): Promise<ParlayLeg[]> {
+  const oneLeague = competitionSlug ? sql`and c.slug = ${competitionSlug}` : sql``;
   const rows = await db().execute(sql`
     with latest_runs as (
       select distinct on (model_name, coalesce(notes, '')) id
@@ -598,6 +611,7 @@ export async function parlayLegs(day: string, limit = PARLAY_MAX_LEGS): Promise<
         and g.status = 'scheduled'
         and g.kickoff > now()
         and to_char(g.kickoff at time zone ${SPORTS_TZ}, 'YYYY-MM-DD') = ${day}
+        ${oneLeague}
     )
     select * from legs where rank_in_game <= ${CANDIDATES_PER_GAME}
     order by probability desc
@@ -632,16 +646,102 @@ export async function parlayLegs(day: string, limit = PARLAY_MAX_LEGS): Promise<
 export async function parlayForToday(
   startDay: string,
   limit = PARLAY_MAX_LEGS,
+  competitionSlug?: string,
+  daysAhead = PARLAY_LOOKAHEAD_DAYS,
 ): Promise<{ day: string; legs: ParlayLeg[] }> {
   let day = startDay;
-  for (let i = 0; i < 4; i += 1) {
-    const legs = await parlayLegs(day, limit);
+  for (let i = 0; i < daysAhead; i += 1) {
+    const legs = await parlayLegs(day, limit, competitionSlug);
     if (legs.length >= PARLAY_MIN_LEGS) return { day, legs };
     const next = new Date(`${day}T12:00:00Z`);
     next.setUTCDate(next.getUTCDate() + 1);
     day = next.toISOString().slice(0, 10);
   }
   return { day: startDay, legs: [] };
+}
+
+/**
+ * The leagues that can field a ticket of their own, each with the day it falls
+ * on, for the parlay page's league picker.
+ *
+ * A league is not a slate. The whole-slate parlay draws on every competition at
+ * once, so it usually finds six legs today or tomorrow; one league plays once or
+ * twice a week, so its ticket is pinned to its next matchday and the window has
+ * to be wide enough to reach it. That is also why this returns the day -- the
+ * page cannot assume a league parlay is a parlay "of the day".
+ *
+ * This runs the real selection, not a count of games. Counting games overstates
+ * a league whose calls all come from one or two markets: the NFL fields eight
+ * games whose eligible calls are almost entirely win probability and anytime
+ * touchdown, and the per-market cap cuts that to five. A chip has to lead to a
+ * ticket that exists, so the candidates go through capByMarket here exactly as
+ * they do on the page.
+ */
+export async function parlayLeagues(
+  startDay: string,
+  daysAhead = PARLAY_LEAGUE_LOOKAHEAD_DAYS,
+): Promise<{ slug: string; name: string; day: string; legs: number }[]> {
+  const last = new Date(`${startDay}T12:00:00Z`);
+  last.setUTCDate(last.getUTCDate() + daysAhead - 1);
+  const endDay = last.toISOString().slice(0, 10);
+  const rows = await db().execute(sql`
+    with latest_runs as (
+      select distinct on (model_name, coalesce(notes, '')) id
+      from model_run
+      order by model_name, coalesce(notes, ''), id desc
+    ),
+    legs as (
+      select
+        row_number() over (partition by p.game_id order by p.probability desc) as rank_in_game,
+        p.game_id, p.market, p.probability,
+        c.slug, c.name,
+        to_char(g.kickoff at time zone ${SPORTS_TZ}, 'YYYY-MM-DD') as day
+      from prediction p
+      join latest_runs lr on lr.id = p.model_run_id
+      join game g on g.id = p.game_id
+      join competition c on c.id = g.competition_id and c.is_active
+      where p.probability is not null
+        and p.probability <= ${PARLAY_CEILING}
+        and p.probability >= ${PARLAY_FLOOR}
+        and g.status = 'scheduled'
+        and g.kickoff > now()
+        and to_char(g.kickoff at time zone ${SPORTS_TZ}, 'YYYY-MM-DD')
+            between ${startDay} and ${endDay}
+    )
+    select game_id, market, probability, slug, name, day
+    from legs where rank_in_game <= ${CANDIDATES_PER_GAME}
+    order by probability desc
+  `);
+
+  // Grouped from a globally sorted list, so each league-day keeps the
+  // descending order capByMarket needs.
+  type Candidate = { gameId: number; market: string };
+  const byLeagueDay = new Map<string, { slug: string; name: string; day: string; cands: Candidate[] }>();
+  for (const r of rows as unknown as Record<string, unknown>[]) {
+    const slug = String(r.slug);
+    const day = String(r.day);
+    const key = `${slug}|${day}`;
+    let bucket = byLeagueDay.get(key);
+    if (!bucket) {
+      bucket = { slug, name: String(r.name), day, cands: [] };
+      byLeagueDay.set(key, bucket);
+    }
+    bucket.cands.push({ gameId: Number(r.game_id), market: String(r.market) });
+  }
+
+  const best = new Map<string, { slug: string; name: string; day: string; legs: number }>();
+  for (const b of byLeagueDay.values()) {
+    const legs = capByMarket(b.cands, PARLAY_MAX_LEGS).length;
+    if (legs < PARLAY_MIN_LEGS) continue;
+    // Earliest qualifying day wins: a league's ticket is its next matchday.
+    const held = best.get(b.slug);
+    if (!held || b.day < held.day) {
+      best.set(b.slug, { slug: b.slug, name: b.name, day: b.day, legs });
+    }
+  }
+  return [...best.values()].sort(
+    (a, b) => a.day.localeCompare(b.day) || a.name.localeCompare(b.name),
+  );
 }
 
 // ------------------------------------------------------- injury reports
