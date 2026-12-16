@@ -1,53 +1,49 @@
 import Link from "next/link";
 import { PageTitle } from "@/components/page-title";
-import { ParlayBuilder } from "@/components/parlay-builder";
-import {
-  PARLAY_MAX_LEGS,
-  PARLAY_MIN_LEGS,
-  parlayForToday,
-  parlayLeagues,
-  parlayLegs,
-} from "@/lib/queries";
+import { ParlayBuilder, ParlayNotes } from "@/components/parlay-builder";
+import { PARLAY_MIN_LEGS, parlayBoard, type ParlayTicket } from "@/lib/queries";
 import { parseDateParam } from "@/lib/format";
 
 export const revalidate = 300;
 export const metadata = {
   title: "Parlay of the day",
-  description: "The most likely call in each of the day's games, stacked into one ticket.",
+  description: "The likeliest calls of the day, as one ticket and as one per league.",
 };
 
-function dayChip(day: string): string {
-  // Composed rather than formatted: en-US renders weekday-plus-day as "19 Sat".
-  const d = new Date(`${day}T12:00:00Z`);
-  const weekday = d.toLocaleDateString("en-US", { weekday: "short", timeZone: "UTC" });
-  return `${weekday} ${d.getUTCDate()}`;
+function dayLabel(day: string): string {
+  return new Date(`${day}T12:00:00Z`).toLocaleDateString("en-US", {
+    weekday: "long",
+    month: "long",
+    day: "numeric",
+    timeZone: "UTC",
+  });
+}
+
+/** Keeps the board's order, which already runs day by day. */
+function groupByDay(tickets: ParlayTicket[]): { day: string; tickets: ParlayTicket[] }[] {
+  const days: { day: string; tickets: ParlayTicket[] }[] = [];
+  for (const t of tickets) {
+    const last = days[days.length - 1];
+    if (last && last.day === t.day) last.tickets.push(t);
+    else days.push({ day: t.day, tickets: [t] });
+  }
+  return days;
 }
 
 export default async function ParlayPage({
   searchParams,
 }: {
-  searchParams: Promise<{ date?: string; league?: string }>;
+  searchParams: Promise<{ date?: string }>;
 }) {
-  const { date, league } = await searchParams;
+  const { date } = await searchParams;
   const start = parseDateParam(date);
-  const leagues = await parlayLeagues(start);
-  // A league's ticket sits on its own matchday, which parlayLeagues has already
-  // found -- so the slug is resolved against that list rather than trusted, and
-  // the day comes from it instead of from another walk forward through the week.
-  const picked = league ? leagues.find((l) => l.slug === league) : undefined;
-  const missing = Boolean(league) && !picked;
-  const { day, legs } = picked
-    ? { day: picked.day, legs: await parlayLegs(picked.day, PARLAY_MAX_LEGS, picked.slug) }
-    : missing
-      ? { day: start, legs: [] }
-      : await parlayForToday(start);
-  const keepDate = date ? `&date=${date}` : "";
+  const days = groupByDay(await parlayBoard(start));
 
   return (
     <>
       <PageTitle
-        eyebrow={picked?.name ?? (missing ? "By league" : "Most likely to happen")}
-        title={picked || missing ? "League parlay" : "Parlay of the day"}
+        eyebrow="Most likely to happen"
+        title="Parlay of the day"
         aside={
           <Link href="/models" className="label text-xs text-pitch">
             How the models do →
@@ -55,51 +51,39 @@ export default async function ParlayPage({
         }
       />
 
-      {leagues.length > 0 && (
-        <nav aria-label="Parlay by league" className="mb-4 flex flex-wrap gap-1">
-          <Link
-            href={`/parlay${date ? `?date=${date}` : ""}`}
-            className={`label rounded border px-2 py-1 text-[11px] ${
-              picked
-                ? "border-line-strong text-ink-2 hover:border-pitch hover:text-pitch"
-                : "border-pitch bg-pitch-soft text-pitch"
-            }`}
-          >
-            Every league
-          </Link>
-          {leagues.map((l) => (
-            <Link
-              key={l.slug}
-              href={`/parlay?league=${l.slug}${keepDate}`}
-              className={`label rounded border px-2 py-1 text-[11px] ${
-                picked?.slug === l.slug
-                  ? "border-pitch bg-pitch-soft text-pitch"
-                  : "border-line-strong text-ink-2 hover:border-pitch hover:text-pitch"
-              }`}
-            >
-              {l.name} <span className="text-muted">· {dayChip(l.day)}</span>
-            </Link>
-          ))}
-        </nav>
-      )}
-
-      {legs.length < PARLAY_MIN_LEGS ? (
+      {days.length === 0 ? (
         <p className="max-w-[70ch] text-ink-2">
-          No parlay yet. A ticket needs {PARLAY_MIN_LEGS} legs and
-          {picked || missing ? " this league has no matchday " : " no day "}
-          in the next week with that many calls worth making, which is what a break in the
-          fixture list looks like.{" "}
-          {leagues.length > 0
-            ? "One of the leagues above still has a ticket, or try the "
-            : "Try the "}
+          No parlay yet. A ticket needs {PARLAY_MIN_LEGS} legs, and no day in the next week
+          has a league with that many calls worth making — which is what a break in the
+          fixture list looks like. Try the{" "}
           <Link href="/" className="text-pitch">
             day&apos;s games
           </Link>{" "}
           in the meantime.
         </p>
       ) : (
-        <ParlayBuilder legs={legs} day={day} league={picked?.name} />
+        <div className="space-y-8">
+          {days.map(({ day, tickets }) => (
+            <section key={day}>
+              <h2 className="display mb-3 text-xl font-extrabold leading-none">
+                {dayLabel(day)}
+              </h2>
+              <div className="space-y-4">
+                {tickets.map((t) => (
+                  <ParlayBuilder
+                    key={`${day}-${t.slug ?? "all"}`}
+                    legs={t.legs}
+                    day={t.day}
+                    league={t.league ?? "Every league"}
+                  />
+                ))}
+              </div>
+            </section>
+          ))}
+        </div>
       )}
+
+      {days.length > 0 && <ParlayNotes />}
     </>
   );
 }

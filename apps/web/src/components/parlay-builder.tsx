@@ -103,9 +103,7 @@ export function ParlayBuilder({
       <section className="rounded-md border-2 border-pitch/60 bg-surface">
         <div className="grid gap-3 border-b border-line p-4 sm:grid-cols-[1fr_auto] sm:items-end">
           <div>
-            <p className="label text-[11px] text-muted">
-              {league ? `${league} · ${dayLabel}` : dayLabel}
-            </p>
+            <p className="label text-[11px] text-muted">{league ?? dayLabel}</p>
             <p className="display text-3xl font-extrabold leading-none">
               {count} legs
             </p>
@@ -192,22 +190,29 @@ export function ParlayBuilder({
           ))}
         </ol>
       </section>
-
-      <p className="mt-3 max-w-[70ch] text-xs text-muted">
-        Between {MIN_LEGS} and {MAX_LEGS} legs, ranked by nothing but how likely each one
-        is, so trimming the slider always leaves the likeliest calls. One leg per game,
-        because two calls on the same match rise and fall together and multiplying them
-        would flatter the parlay — which is also why a day that cannot field {MIN_LEGS}
-        games is skipped rather than shown short. At most three legs from any one market,
-        for the same reason in a weaker form: left to rank on likelihood alone the ticket
-        fills with shots-on-target overs, which all ride one model. Calls under 60% are
-        left out
-        as too close to a coin flip, and ones above 95% because they add nothing and no book
-        prices them. Two caveats on the headline number: legs still share models across
-        markets, so if one runs hot they miss together and the true chance is below the
-        product shown; and the fair price carries no bookmaker margin, so a real ticket pays
-        less. These are model probabilities, not betting advice.
-      </p>
     </>
+  );
+}
+
+/**
+ * How the tickets are built. Rendered once a page: it describes every ticket on
+ * it, so repeating it under each would be six copies of one paragraph.
+ */
+export function ParlayNotes() {
+  return (
+    <p className="mt-6 max-w-[70ch] border-t border-line pt-3 text-xs text-muted">
+      Between {MIN_LEGS} and {MAX_LEGS} legs, ranked by nothing but how likely each one is,
+      so trimming the slider always leaves the likeliest calls. One leg per game, because
+      two calls on the same match rise and fall together and multiplying them would flatter
+      the parlay — which is also why a league that cannot field {MIN_LEGS} games on a day
+      is left off it. At most three legs from any one market where there are markets to
+      spare, since legs sharing a market ride one model; a league that prices only two
+      markets uses more of them rather than going without a ticket. Calls under 60% are
+      left out as too close to a coin flip, and ones above 95% because they add nothing and
+      no book prices them. Two caveats on the headline number: legs still share models
+      across markets, so if one runs hot they miss together and the true chance is below
+      the product shown; and the fair price carries no bookmaker margin, so a real ticket
+      pays less. These are model probabilities, not betting advice.
+    </p>
   );
 }
