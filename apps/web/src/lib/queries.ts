@@ -632,9 +632,11 @@ function toLeg(r: Record<string, unknown>): ParlayLeg {
  * are grouped and selected here, so adding a league costs nothing: the same rows
  * build the slate's ticket and each league's.
  *
- * The whole-slate ticket appears only on the first day that can field one.
- * Repeating it under every day would just show the same legs again beneath the
- * league tickets they came from.
+ * Every day gets the whole-slate ticket as well as its leagues'. It is not the
+ * league tickets run together: it picks the day's likeliest calls across every
+ * competition, so a day whose best three calls all come from one league gets a
+ * stronger ticket than that league's own, and a day where no single league can
+ * field six may still have one.
  */
 export async function parlayBoard(
   startDay: string,
@@ -711,11 +713,10 @@ export async function parlayBoard(
     }
   }
 
-  for (const day of [...perDay.keys()].sort()) {
-    const legs = selectLegs(perDay.get(day) ?? [], PARLAY_MAX_LEGS);
+  for (const [day, cands] of perDay) {
+    const legs = selectLegs(cands, PARLAY_MAX_LEGS);
     if (legs.length >= PARLAY_MIN_LEGS) {
       tickets.push({ day, slug: null, league: null, legs });
-      break;
     }
   }
 
