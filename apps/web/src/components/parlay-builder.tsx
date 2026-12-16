@@ -5,8 +5,11 @@ import { useState } from "react";
 import type { ParlayLeg } from "@/lib/queries";
 import { LocalTime } from "./local-time";
 
-/** Mirrors PARLAY_MAX_LEGS; the query already caps, this bounds the control. */
+/** Mirror PARLAY_MIN_LEGS/PARLAY_MAX_LEGS: the query bounds the data, these the control. */
+const MIN_LEGS = 6;
 const MAX_LEGS = 20;
+/** Only stops the slider can reach, so none of them is a dead button. */
+const STOPS = [6, 8, 10, 12, 15, 20];
 
 function teamLabel(name: string, short: string | null): string {
   return short ?? name;
@@ -70,10 +73,12 @@ function americanFromProbability(p: number): string {
 }
 
 export function ParlayBuilder({ legs, day }: { legs: ParlayLeg[]; day: string }) {
-  const max = Math.min(MAX_LEGS, legs.length);
+  // The page does not render this below MIN_LEGS, so max is always at least six
+  // and the slider's two ends can never cross.
+  const max = Math.max(MIN_LEGS, Math.min(MAX_LEGS, legs.length));
   // Opens on the whole ticket. The legs arrive in probability order, so the
-  // slider only ever trims from the bottom -- dialling it down to 4 leaves the
-  // four likeliest calls, not the first four the query happened to return.
+  // slider only ever trims from the bottom -- dialling it down to six leaves the
+  // six likeliest calls, not the first six the query happened to return.
   const [count, setCount] = useState(max);
   const chosen = legs.slice(0, count);
   const combined = chosen.reduce((acc, l) => acc * l.probability, 1);
@@ -95,11 +100,13 @@ export function ParlayBuilder({ legs, day }: { legs: ParlayLeg[]; day: string })
               {count} legs
             </p>
             <label className="mt-3 block">
-              <span className="label text-[11px] text-muted">Legs: 2 to {max}</span>
+              <span className="label text-[11px] text-muted">
+                Legs: {MIN_LEGS} to {max}
+              </span>
               <input
                 type="range"
-                min={2}
-                max={Math.max(max, 2)}
+                min={MIN_LEGS}
+                max={max}
                 value={count}
                 onChange={(e) => setCount(Number(e.target.value))}
                 className="mt-1 w-full accent-[var(--color-pitch,#1f7a4d)]"
@@ -107,22 +114,20 @@ export function ParlayBuilder({ legs, day }: { legs: ParlayLeg[]; day: string })
               />
             </label>
             <div className="mt-2 flex flex-wrap gap-1">
-              {[2, 3, 4, 6, 8, 10, 15, 20]
-                .filter((n) => n <= max)
-                .map((n) => (
-                  <button
-                    key={n}
-                    type="button"
-                    onClick={() => setCount(n)}
-                    className={`label rounded border px-2 py-1 text-[11px] ${
-                      n === count
-                        ? "border-pitch bg-pitch-soft text-pitch"
-                        : "border-line-strong text-ink-2 hover:border-pitch hover:text-pitch"
-                    }`}
-                  >
-                    {n}
-                  </button>
-                ))}
+              {STOPS.filter((n) => n <= max).map((n) => (
+                <button
+                  key={n}
+                  type="button"
+                  onClick={() => setCount(n)}
+                  className={`label rounded border px-2 py-1 text-[11px] ${
+                    n === count
+                      ? "border-pitch bg-pitch-soft text-pitch"
+                      : "border-line-strong text-ink-2 hover:border-pitch hover:text-pitch"
+                  }`}
+                >
+                  {n}
+                </button>
+              ))}
             </div>
           </div>
           <dl className="grid grid-cols-2 gap-2 sm:w-64">
@@ -179,10 +184,11 @@ export function ParlayBuilder({ legs, day }: { legs: ParlayLeg[]; day: string })
       </section>
 
       <p className="mt-3 max-w-[70ch] text-xs text-muted">
-        Up to {MAX_LEGS} legs, ranked by nothing but how likely each one is, so trimming the
-        slider always leaves the likeliest calls. One leg per game, because two calls on the
-        same match rise and fall together and multiplying them would flatter the parlay —
-        which is also why a short slate makes a short ticket. Calls under 60% are left out
+        Between {MIN_LEGS} and {MAX_LEGS} legs, ranked by nothing but how likely each one
+        is, so trimming the slider always leaves the likeliest calls. One leg per game,
+        because two calls on the same match rise and fall together and multiplying them
+        would flatter the parlay — which is also why a day that cannot field {MIN_LEGS}
+        games is skipped rather than shown short. Calls under 60% are left out
         as too close to a coin flip, and ones above 95% because they add nothing and no book
         prices them. Two caveats on the headline number: legs drawn from the same market
         share a model, so if it runs hot they miss together and the true chance is below the

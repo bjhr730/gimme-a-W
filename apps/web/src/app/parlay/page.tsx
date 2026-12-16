@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { PageTitle } from "@/components/page-title";
 import { ParlayBuilder } from "@/components/parlay-builder";
-import { parlayForToday } from "@/lib/queries";
+import { PARLAY_MIN_LEGS, parlayForToday } from "@/lib/queries";
 import { parseDateParam } from "@/lib/format";
 
 export const revalidate = 300;
@@ -30,10 +30,11 @@ export default async function ParlayPage({
           </Link>
         }
       />
-      {legs.length < 2 ? (
+      {legs.length < PARLAY_MIN_LEGS ? (
         <p className="max-w-[70ch] text-ink-2">
-          No parlay yet. The models publish for games in the coming week, so this fills in
-          once the next slate is priced. Try the{" "}
+          No parlay yet. A ticket needs {PARLAY_MIN_LEGS} legs and no day in the next four
+          has that many calls worth making, which is what a break in the fixture list looks
+          like. Try the{" "}
           <Link href="/" className="text-pitch">
             day&apos;s games
           </Link>{" "}

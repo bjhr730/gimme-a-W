@@ -510,6 +510,10 @@ const PARLAY_FLOOR = 0.6;
 // The ticket stops here however long the slate is. Twenty legs at these prices
 // already lands about once in a thousand tickets; more is theatre.
 export const PARLAY_MAX_LEGS = 20;
+// ...and a ticket shorter than this is not worth calling a parlay, so a day that
+// cannot fill six legs is skipped rather than shown half-empty. One leg per game
+// means this is a floor on the slate as much as on the ticket.
+export const PARLAY_MIN_LEGS = 6;
 
 /**
  * The day's likeliest calls, one per game, best first.
@@ -594,7 +598,7 @@ export async function parlayForToday(
   let day = startDay;
   for (let i = 0; i < 4; i += 1) {
     const legs = await parlayLegs(day, limit);
-    if (legs.length >= 2) return { day, legs };
+    if (legs.length >= PARLAY_MIN_LEGS) return { day, legs };
     const next = new Date(`${day}T12:00:00Z`);
     next.setUTCDate(next.getUTCDate() + 1);
     day = next.toISOString().slice(0, 10);
