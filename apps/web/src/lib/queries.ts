@@ -514,19 +514,58 @@ export const PARLAY_MAX_LEGS = 20;
 // cannot fill six legs is skipped rather than shown half-empty. One leg per game
 // means this is a floor on the slate as much as on the ticket.
 export const PARLAY_MIN_LEGS = 6;
+// No market may supply more than this many legs. Ranking on likelihood alone put
+// team shots on target in 66 of 69 soccer legs -- every other market was priced,
+// eligible and never chosen -- and legs that share a market share a model, so a
+// ticket made of them is one bet wearing twenty hats.
+const MAX_PER_MARKET = 3;
+// How many of a game's best calls to keep in reserve. When a game's strongest
+// market is already full the game offers its next-best instead of dropping off
+// the ticket, which is what keeps the cap from shortening the parlay.
+const CANDIDATES_PER_GAME = 5;
 
 /**
- * The day's likeliest calls, one per game, best first.
+ * One leg per game, at most MAX_PER_MARKET per market, likeliest first.
+ *
+ * Walks the candidates in descending probability and takes each one its game and
+ * its market still have room for, so the result stays sorted and every prefix is
+ * the N likeliest legs the limits allow -- which is what lets the page's slider
+ * trim from the bottom.
+ */
+function capByMarket(candidates: ParlayLeg[], limit: number): ParlayLeg[] {
+  const chosen: ParlayLeg[] = [];
+  const usedGames = new Set<number>();
+  const perMarket = new Map<string, number>();
+  for (const leg of candidates) {
+    if (chosen.length >= limit) break;
+    if (usedGames.has(leg.gameId)) continue;
+    const used = perMarket.get(leg.market) ?? 0;
+    if (used >= MAX_PER_MARKET) continue;
+    chosen.push(leg);
+    usedGames.add(leg.gameId);
+    perMarket.set(leg.market, used + 1);
+  }
+  return chosen;
+}
+
+/**
+ * The day's likeliest calls, one per game and at most three per market, best
+ * first.
  *
  * One leg per game on purpose: two legs from the same match move together, so
  * multiplying them would overstate the parlay's chance of landing. That is also
  * what bounds the ticket -- a fourteen-game Wednesday cannot make twenty legs,
  * which is why the page offers "up to" twenty and not always twenty.
  *
- * Within that, the order is plain probability, so leg N is the Nth most likely
- * thing on the slate and any prefix of the list is the N likeliest calls. The
- * floor is applied before a game's best leg is picked, so a game whose strongest
- * call is a coin flip drops out entirely instead of contributing something worse.
+ * The market cap is the same worry in a weaker form: legs drawn from one market
+ * share a model, so twenty of them is closer to one bet than to twenty. Ranking
+ * on likelihood alone put team shots on target in 66 of 69 soccer legs, with
+ * every other market priced, eligible and never chosen.
+ *
+ * Within those limits the order is plain probability, so leg N is the Nth most
+ * likely call still open to the ticket. The floor is applied before ranking, so
+ * a game whose strongest call is a coin flip drops out entirely instead of
+ * contributing something worse.
  */
 export async function parlayLegs(day: string, limit = PARLAY_MAX_LEGS): Promise<ParlayLeg[]> {
   const rows = await db().execute(sql`
@@ -560,9 +599,8 @@ export async function parlayLegs(day: string, limit = PARLAY_MAX_LEGS): Promise<
         and g.kickoff > now()
         and to_char(g.kickoff at time zone ${SPORTS_TZ}, 'YYYY-MM-DD') = ${day}
     )
-    select * from legs where rank_in_game = 1
+    select * from legs where rank_in_game <= ${CANDIDATES_PER_GAME}
     order by probability desc
-    limit ${limit}
   `);
   const candidates: ParlayLeg[] = (rows as unknown as Record<string, unknown>[]).map((r) => ({
     gameId: Number(r.game_id),
@@ -584,7 +622,7 @@ export async function parlayLegs(day: string, limit = PARLAY_MAX_LEGS): Promise<
     subjectTeamName: (r.subject_team_name as string) ?? null,
     subjectTeamShort: (r.subject_team_short as string) ?? null,
   }));
-  return candidates;
+  return capByMarket(candidates, limit);
 }
 
 /**

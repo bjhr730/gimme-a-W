@@ -188,10 +188,13 @@ export function ParlayBuilder({ legs, day }: { legs: ParlayLeg[]; day: string })
         is, so trimming the slider always leaves the likeliest calls. One leg per game,
         because two calls on the same match rise and fall together and multiplying them
         would flatter the parlay — which is also why a day that cannot field {MIN_LEGS}
-        games is skipped rather than shown short. Calls under 60% are left out
+        games is skipped rather than shown short. At most three legs from any one market,
+        for the same reason in a weaker form: left to rank on likelihood alone the ticket
+        fills with shots-on-target overs, which all ride one model. Calls under 60% are
+        left out
         as too close to a coin flip, and ones above 95% because they add nothing and no book
-        prices them. Two caveats on the headline number: legs drawn from the same market
-        share a model, so if it runs hot they miss together and the true chance is below the
+        prices them. Two caveats on the headline number: legs still share models across
+        markets, so if one runs hot they miss together and the true chance is below the
         product shown; and the fair price carries no bookmaker margin, so a real ticket pays
         less. These are model probabilities, not betting advice.
       </p>
