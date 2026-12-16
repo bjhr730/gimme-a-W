@@ -220,66 +220,82 @@ export function ParlayBuilder({
   );
 }
 
-/**
- * One day of the week, shut until you ask for it.
- *
- * The page is a week of these, so what you land on is seven or eight titles
- * rather than a scroll through every call the models made. A day opens onto its
- * tickets, and a ticket onto its legs: three steps, each of which you take only
- * for the one you actually want.
- *
- * A day with nothing to show is still listed. Leaving it out would make the week
- * look continuous when it is not -- a blank Thursday is how a fixture gap reads.
- */
-export function ParlayDay({
-  label,
-  count,
-  children,
-}: {
+export type ParlayWeekDay = {
+  /** ISO day, used as the key and the tab's identity. */
+  key: string;
+  /** "Friday, December 18" -- shown above the panel. */
   label: string;
+  /** "Fri" and "18" -- the two lines of the tab itself. */
+  weekday: string;
+  dayNum: string;
   count: number;
-  children: ReactNode;
-}) {
-  const [open, setOpen] = useState(false);
-  const panelId = useId();
+  content: ReactNode;
+};
 
-  if (count === 0) {
-    return (
-      <div className="flex items-baseline justify-between gap-3 border-b border-line py-3">
-        <span className="display text-lg font-extrabold text-muted">{label}</span>
-        <span className="label text-[11px] text-muted">No parlay</span>
-      </div>
-    );
-  }
+/**
+ * The week as a row of days you tab through, rather than a column you scroll.
+ *
+ * The strip is the whole window, quiet days included: a day with no ticket is
+ * still a tab, just not one you can press. Dropping those would make the week
+ * look continuous when it is not, and a fixture gap is worth seeing.
+ *
+ * It opens on the first day that has something, because a tab strip with no
+ * selection reads as a page that failed to load. Each day's tickets are rendered
+ * by the server and handed over as content, so switching days costs nothing --
+ * and the tickets themselves are still shut until you open one.
+ */
+export function ParlayWeek({ days }: { days: ParlayWeekDay[] }) {
+  const [selected, setSelected] = useState(() => days.find((d) => d.count > 0)?.key ?? null);
+  const current = days.find((d) => d.key === selected) ?? null;
 
   return (
-    <div className="border-b border-line">
-      <h2>
-        <button
-          type="button"
-          onClick={() => setOpen((v) => !v)}
-          aria-expanded={open}
-          aria-controls={panelId}
-          className="flex w-full items-baseline justify-between gap-3 py-3 text-left hover:text-pitch"
-        >
-          <span className="display text-lg font-extrabold">{label}</span>
-          <span className="label flex items-center gap-2 text-[11px] text-muted">
-            {count} {count === 1 ? "ticket" : "tickets"}
-            <span
-              aria-hidden="true"
-              className={`text-base transition-transform ${open ? "rotate-90" : ""}`}
+    <>
+      <div
+        role="tablist"
+        aria-label="Day"
+        className="flex gap-2 overflow-x-auto border-b border-line pb-3"
+      >
+        {days.map((d) =>
+          d.count === 0 ? (
+            <div
+              key={d.key}
+              aria-disabled="true"
+              className="flex w-[4.5rem] shrink-0 flex-col items-center rounded-md border border-line px-2 py-2 text-muted opacity-70"
             >
-              ›
-            </span>
-          </span>
-        </button>
-      </h2>
-      {open && (
-        <div id={panelId} className="space-y-3 pb-4">
-          {children}
+              <span className="label text-[11px]">{d.weekday}</span>
+              <span className="display text-xl font-extrabold leading-none">{d.dayNum}</span>
+              <span className="label mt-1 text-[10px]">—</span>
+            </div>
+          ) : (
+            <button
+              key={d.key}
+              type="button"
+              role="tab"
+              aria-selected={selected === d.key}
+              onClick={() => setSelected(d.key)}
+              className={`flex w-[4.5rem] shrink-0 flex-col items-center rounded-md border px-2 py-2 ${
+                selected === d.key
+                  ? "border-pitch bg-pitch-soft text-pitch"
+                  : "border-line-strong text-ink-2 hover:border-pitch hover:text-pitch"
+              }`}
+            >
+              <span className="label text-[11px]">{d.weekday}</span>
+              <span className="display text-xl font-extrabold leading-none">{d.dayNum}</span>
+              <span className="label mt-1 text-[10px]">
+                {d.count} {d.count === 1 ? "ticket" : "tickets"}
+              </span>
+            </button>
+          ),
+        )}
+      </div>
+
+      {current && (
+        <div role="tabpanel" className="mt-4">
+          <h2 className="display mb-3 text-lg font-extrabold leading-none">{current.label}</h2>
+          <div className="space-y-3">{current.content}</div>
         </div>
       )}
-    </div>
+    </>
   );
 }
 

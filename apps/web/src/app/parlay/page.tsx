@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { PageTitle } from "@/components/page-title";
-import { ParlayBuilder, ParlayDay, ParlayNotes } from "@/components/parlay-builder";
+import { ParlayBuilder, ParlayNotes, ParlayWeek } from "@/components/parlay-builder";
 import {
   PARLAY_MIN_LEGS,
   PARLAY_WINDOW_DAYS,
@@ -21,13 +21,19 @@ function addDays(day: string, n: number): string {
   return d.toISOString().slice(0, 10);
 }
 
-function dayLabel(day: string): string {
-  return new Date(`${day}T12:00:00Z`).toLocaleDateString("en-US", {
-    weekday: "long",
-    month: "long",
-    day: "numeric",
-    timeZone: "UTC",
-  });
+function parts(day: string) {
+  const d = new Date(`${day}T12:00:00Z`);
+  const opts = { timeZone: "UTC" } as const;
+  return {
+    label: d.toLocaleDateString("en-US", {
+      ...opts,
+      weekday: "long",
+      month: "long",
+      day: "numeric",
+    }),
+    weekday: d.toLocaleDateString("en-US", { ...opts, weekday: "short" }),
+    dayNum: String(d.getUTCDate()),
+  };
 }
 
 export default async function ParlayPage({
@@ -45,9 +51,26 @@ export default async function ParlayPage({
     if (held) held.push(t);
     else byDay.set(t.day, [t]);
   }
+
   // The whole window, not just the days that came back with something, so the
-  // quiet days in between are visible rather than silently skipped.
-  const days = Array.from({ length: PARLAY_WINDOW_DAYS }, (_, i) => addDays(start, i));
+  // quiet days in between stay visible rather than being silently skipped.
+  const days = Array.from({ length: PARLAY_WINDOW_DAYS }, (_, i) => {
+    const day = addDays(start, i);
+    const forDay = byDay.get(day) ?? [];
+    return {
+      key: day,
+      ...parts(day),
+      count: forDay.length,
+      content: forDay.map((t) => (
+        <ParlayBuilder
+          key={`${day}-${t.slug ?? "all"}`}
+          legs={t.legs}
+          day={t.day}
+          league={t.league ?? "Every league"}
+        />
+      )),
+    };
+  });
 
   return (
     <>
@@ -73,26 +96,10 @@ export default async function ParlayPage({
         </p>
       ) : (
         <>
-          <p className="mb-2 max-w-[70ch] text-sm text-ink-2">
-            Pick a day for its tickets, then a ticket for its legs.
+          <p className="mb-3 max-w-[70ch] text-sm text-ink-2">
+            Pick a day, then a ticket for its legs.
           </p>
-          <div className="border-t border-line">
-            {days.map((day) => {
-              const forDay = byDay.get(day) ?? [];
-              return (
-                <ParlayDay key={day} label={dayLabel(day)} count={forDay.length}>
-                  {forDay.map((t) => (
-                    <ParlayBuilder
-                      key={`${day}-${t.slug ?? "all"}`}
-                      legs={t.legs}
-                      day={t.day}
-                      league={t.league ?? "Every league"}
-                    />
-                  ))}
-                </ParlayDay>
-              );
-            })}
-          </div>
+          <ParlayWeek days={days} />
           <ParlayNotes />
         </>
       )}
