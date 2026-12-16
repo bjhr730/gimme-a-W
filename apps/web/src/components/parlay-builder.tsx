@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useId, useState } from "react";
 import type { ParlayLeg } from "@/lib/queries";
 import { LocalTime } from "./local-time";
 
@@ -88,6 +88,10 @@ export function ParlayBuilder({
   // slider only ever trims from the bottom -- dialling it down to six leaves the
   // six likeliest calls, not the first six the query happened to return.
   const [count, setCount] = useState(max);
+  // Shut to start: a day can carry half a dozen tickets, and the summary is
+  // what you compare them on. The legs are what you read once you have picked.
+  const [open, setOpen] = useState(false);
+  const panelId = useId();
   const chosen = legs.slice(0, count);
   const combined = chosen.reduce((acc, l) => acc * l.probability, 1);
   const decimal = combined > 0 ? 1 / combined : 0;
@@ -99,15 +103,52 @@ export function ParlayBuilder({
   });
 
   return (
-    <>
-      <section className="rounded-md border-2 border-pitch/60 bg-surface">
-        <div className="grid gap-3 border-b border-line p-4 sm:grid-cols-[1fr_auto] sm:items-end">
+    <section className="rounded-md border-2 border-pitch/60 bg-surface">
+      <h3>
+        <button
+          type="button"
+          onClick={() => setOpen((v) => !v)}
+          aria-expanded={open}
+          aria-controls={panelId}
+          className="grid w-full gap-3 rounded-md p-4 text-left hover:bg-surface-2/40 sm:grid-cols-[1fr_auto] sm:items-end"
+        >
           <div>
             <p className="label text-[11px] text-muted">{league ?? dayLabel}</p>
-            <p className="display text-3xl font-extrabold leading-none">
+            <p className="display flex items-center gap-2 text-3xl font-extrabold leading-none">
               {count} legs
+              <span
+                aria-hidden="true"
+                className={`text-xl text-muted transition-transform ${open ? "rotate-90" : ""}`}
+              >
+                ›
+              </span>
             </p>
-            <label className="mt-3 block">
+            <span className="label mt-1 block text-[11px] text-pitch">
+              {open ? "Hide legs" : "Show legs"}
+            </span>
+          </div>
+          <dl className="grid grid-cols-2 gap-2 sm:w-64">
+            <div className="rounded-md bg-surface-2/60 px-3 py-2">
+              <dt className="label text-[11px] text-muted">All land</dt>
+              <dd className="display tnum text-2xl font-extrabold leading-tight">
+                {pct(combined)}
+              </dd>
+            </div>
+            <div className="rounded-md bg-surface-2/60 px-3 py-2">
+              <dt className="label text-[11px] text-muted">Fair price</dt>
+              <dd className="display tnum text-2xl font-extrabold leading-tight">
+                {americanFromProbability(combined)}
+              </dd>
+              <dd className="tnum text-xs text-ink-2">{decimal.toFixed(2)} decimal</dd>
+            </div>
+          </dl>
+        </button>
+      </h3>
+
+      {open && (
+        <div id={panelId} className="border-t border-line">
+          <div className="px-4 py-3">
+            <label className="block">
               <span className="label text-[11px] text-muted">
                 Legs: {MIN_LEGS} to {max}
               </span>
@@ -138,59 +179,44 @@ export function ParlayBuilder({
               ))}
             </div>
           </div>
-          <dl className="grid grid-cols-2 gap-2 sm:w-64">
-            <div className="rounded-md bg-surface-2/60 px-3 py-2">
-              <dt className="label text-[11px] text-muted">All land</dt>
-              <dd className="display tnum text-2xl font-extrabold leading-tight">
-                {pct(combined)}
-              </dd>
-            </div>
-            <div className="rounded-md bg-surface-2/60 px-3 py-2">
-              <dt className="label text-[11px] text-muted">Fair price</dt>
-              <dd className="display tnum text-2xl font-extrabold leading-tight">
-                {americanFromProbability(combined)}
-              </dd>
-              <dd className="tnum text-xs text-ink-2">{decimal.toFixed(2)} decimal</dd>
-            </div>
-          </dl>
-        </div>
 
-        <ol className="divide-y divide-line">
-          {chosen.map((leg, i) => (
-            <li key={`${leg.gameId}-${leg.market}-${leg.selection}`} className="px-3 py-2">
-              <div className="flex items-baseline gap-2">
-                <span className="display tnum w-6 shrink-0 text-lg font-extrabold text-muted">
-                  {i + 1}
-                </span>
-                <div className="min-w-0 flex-1">
-                  <Link href={`/games/${leg.gameId}`} className="block hover:text-pitch">
-                    <span className="block text-[15px] font-semibold">{describeLeg(leg)}</span>
-                  </Link>
-                  <span className="label block text-[11px] text-muted">
-                    {teamLabel(leg.awayName, leg.awayShort)} at {teamLabel(leg.homeName, leg.homeShort)}
-                    {" · "}
-                    {leg.competitionName}
-                    {" · "}
-                    <LocalTime iso={leg.kickoff.toISOString()} mode="time" />
+          <ol className="divide-y divide-line border-t border-line">
+            {chosen.map((leg, i) => (
+              <li key={`${leg.gameId}-${leg.market}-${leg.selection}`} className="px-3 py-2">
+                <div className="flex items-baseline gap-2">
+                  <span className="display tnum w-6 shrink-0 text-lg font-extrabold text-muted">
+                    {i + 1}
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <Link href={`/games/${leg.gameId}`} className="block hover:text-pitch">
+                      <span className="block text-[15px] font-semibold">{describeLeg(leg)}</span>
+                    </Link>
+                    <span className="label block text-[11px] text-muted">
+                      {teamLabel(leg.awayName, leg.awayShort)} at {teamLabel(leg.homeName, leg.homeShort)}
+                      {" · "}
+                      {leg.competitionName}
+                      {" · "}
+                      <LocalTime iso={leg.kickoff.toISOString()} mode="time" />
+                    </span>
+                  </div>
+                  <span className="flex shrink-0 items-center gap-2">
+                    <span className="hidden h-1.5 w-16 overflow-hidden rounded-full bg-surface-2 sm:block">
+                      <span
+                        className="block h-full bg-pitch"
+                        style={{ width: `${Math.round(leg.probability * 100)}%` }}
+                      />
+                    </span>
+                    <span className="tnum w-11 text-right font-semibold">
+                      {Math.round(leg.probability * 100)}%
+                    </span>
                   </span>
                 </div>
-                <span className="flex shrink-0 items-center gap-2">
-                  <span className="hidden h-1.5 w-16 overflow-hidden rounded-full bg-surface-2 sm:block">
-                    <span
-                      className="block h-full bg-pitch"
-                      style={{ width: `${Math.round(leg.probability * 100)}%` }}
-                    />
-                  </span>
-                  <span className="tnum w-11 text-right font-semibold">
-                    {Math.round(leg.probability * 100)}%
-                  </span>
-                </span>
-              </div>
-            </li>
-          ))}
-        </ol>
-      </section>
-    </>
+              </li>
+            ))}
+          </ol>
+        </div>
+      )}
+    </section>
   );
 }
 
