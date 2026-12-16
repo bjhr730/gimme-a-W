@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useId, useState } from "react";
+import { useId, useState, type ReactNode } from "react";
 import type { ParlayLeg } from "@/lib/queries";
 import { LocalTime } from "./local-time";
 
@@ -217,6 +217,69 @@ export function ParlayBuilder({
         </div>
       )}
     </section>
+  );
+}
+
+/**
+ * One day of the week, shut until you ask for it.
+ *
+ * The page is a week of these, so what you land on is seven or eight titles
+ * rather than a scroll through every call the models made. A day opens onto its
+ * tickets, and a ticket onto its legs: three steps, each of which you take only
+ * for the one you actually want.
+ *
+ * A day with nothing to show is still listed. Leaving it out would make the week
+ * look continuous when it is not -- a blank Thursday is how a fixture gap reads.
+ */
+export function ParlayDay({
+  label,
+  count,
+  children,
+}: {
+  label: string;
+  count: number;
+  children: ReactNode;
+}) {
+  const [open, setOpen] = useState(false);
+  const panelId = useId();
+
+  if (count === 0) {
+    return (
+      <div className="flex items-baseline justify-between gap-3 border-b border-line py-3">
+        <span className="display text-lg font-extrabold text-muted">{label}</span>
+        <span className="label text-[11px] text-muted">No parlay</span>
+      </div>
+    );
+  }
+
+  return (
+    <div className="border-b border-line">
+      <h2>
+        <button
+          type="button"
+          onClick={() => setOpen((v) => !v)}
+          aria-expanded={open}
+          aria-controls={panelId}
+          className="flex w-full items-baseline justify-between gap-3 py-3 text-left hover:text-pitch"
+        >
+          <span className="display text-lg font-extrabold">{label}</span>
+          <span className="label flex items-center gap-2 text-[11px] text-muted">
+            {count} {count === 1 ? "ticket" : "tickets"}
+            <span
+              aria-hidden="true"
+              className={`text-base transition-transform ${open ? "rotate-90" : ""}`}
+            >
+              ›
+            </span>
+          </span>
+        </button>
+      </h2>
+      {open && (
+        <div id={panelId} className="space-y-3 pb-4">
+          {children}
+        </div>
+      )}
+    </div>
   );
 }
 

@@ -515,8 +515,10 @@ export const PARLAY_MAX_LEGS = 20;
 // means this is a floor on the slate as much as on the ticket.
 export const PARLAY_MIN_LEGS = 6;
 // How far forward the page looks. A league plays weekly, so its ticket has to be
-// allowed to sit a matchday away; a week covers every league's next one.
-const PARLAY_WINDOW_DAYS = 8;
+// allowed to sit a matchday away; a week covers every league's next one. Exported
+// because the page lists the whole window, empty days included -- a quiet
+// Thursday is information too, not something to hide.
+export const PARLAY_WINDOW_DAYS = 8;
 // Where the per-market cap starts. Ranking on likelihood alone put team shots on
 // target in 66 of 69 soccer legs -- every other market was priced, eligible and
 // never chosen -- and legs that share a market share a model, so a ticket made of

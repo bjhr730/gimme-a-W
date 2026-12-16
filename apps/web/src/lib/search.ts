@@ -167,8 +167,8 @@ export async function runSearch(rawQuery: string): Promise<SearchResult> {
   if (/\b(parlays?|accas?|accumulators?|multis?|legs?)\b/.test(text)) {
     pages.push({
       href: "/parlay",
-      label: "Parlay of the day",
-      hint: "The likeliest call in each of today's games",
+      label: "Parlay of the week",
+      hint: "A ticket a day, and one per league",
     });
   }
   if (/\b(status|health|uptime|freshness|stale|collector)\b/.test(text)) {
